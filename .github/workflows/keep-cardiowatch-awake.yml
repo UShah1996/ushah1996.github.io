@@ -53,13 +53,17 @@ jobs:
 
               # The app itself runs inside an iframe. Confirm it rendered.
               ok = False
-              for frame in page.frames:
-                  try:
-                      if frame.get_by_text("CardioWatch").count() > 0:
-                          ok = True
-                          break
-                  except Exception:
-                      pass
+              for _ in range(12):                    # check for up to 2 minutes
+                  for frame in page.frames:
+                      try:
+                          if frame.get_by_text("AFib Detection for Stroke Prevention").count() > 0:
+                              ok = True
+                              break
+                      except Exception:
+                          pass
+                  if ok:
+                      break
+                  page.wait_for_timeout(10_000)
               browser.close()
 
           if ok:
