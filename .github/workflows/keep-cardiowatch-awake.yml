@@ -1,0 +1,70 @@
+# Keeps the CardioWatch demo on Streamlit Community Cloud from going to sleep.
+#
+# Streamlit puts free apps to sleep after about 12 hours with no visitors.
+# A plain HTTP request does not count as a visit (it only returns a static
+# page), so this opens the app in a real headless browser every 6 hours.
+# If the app is already asleep, it clicks the wake-up button.
+#
+# Run it by hand any time from the Actions tab: "Keep CardioWatch awake" > Run workflow.
+
+name: Keep CardioWatch awake
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"   # every 6 hours, at minute 17 (UTC)
+  workflow_dispatch:
+
+jobs:
+  visit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install headless browser
+        run: |
+          pip install playwright==1.47.0
+          python -m playwright install --with-deps chromium
+
+      - name: Visit the app and wake it if needed
+        env:
+          APP_URL: https://cardiowatch-spring2026.streamlit.app/
+        run: |
+          python - <<'PY'
+          import os, sys
+          from playwright.sync_api import sync_playwright
+
+          url = os.environ["APP_URL"]
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              page = browser.new_page()
+              page.goto(url, wait_until="domcontentloaded", timeout=90_000)
+              page.wait_for_timeout(8_000)
+
+              wake = page.get_by_role("button", name="Yes, get this app back up")
+              if wake.count() > 0:
+                  print("App was asleep. Clicking the wake-up button.")
+                  wake.first.click()
+                  page.wait_for_timeout(120_000)   # give the app time to boot
+              else:
+                  print("App was already awake.")
+
+              # The app itself runs inside an iframe. Confirm it rendered.
+              ok = False
+              for frame in page.frames:
+                  try:
+                      if frame.get_by_text("CardioWatch").count() > 0:
+                          ok = True
+                          break
+                  except Exception:
+                      pass
+              browser.close()
+
+          if ok:
+              print("CardioWatch is up.")
+          else:
+              print("Could not confirm the app is up. Open it by hand to check.")
+              sys.exit(1)
+          PY
